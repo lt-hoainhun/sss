@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Data & Large Artifacts
+data/raw/
+data/processed/*.npy
+data/processed/*.pt
+data/processed/*.parquet
+data/processed/*.pkl
+*.zip
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# HuggingFace local cache
+.hf_cache/

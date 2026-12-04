@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SemanticNewsRec — Hệ gợi ý tin tức dựa trên nội dung với Sentence Embeddings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+            <path d="M2 17l10 5 10-5"></path>
+            <path d="M2 12l10 5 10-5"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">SemanticNewsRec</h1>
+          <p class="brand-subtitle" data-i18n="brandSubtitle">Gợi ý tin tức bằng Sentence Embeddings &bull; Hồ sơ người dùng &bull; Xử lý Cold-Start</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <span id="dataset-badge" class="pill pill-neutral" data-i18n="loadingDataset">Đang tải dữ liệu...</span>
+        <span id="encoder-badge" class="pill pill-indigo" data-i18n="loadingEncoder">Đang khởi tạo mô hình...</span>
+        <a href="#benchmark-section" class="pill pill-outline" data-i18n="benchmarkLink">Bảng chỉ số đánh giá</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Search Hero -->
+    <section class="search-hero">
+      <div class="search-box-wrap">
+        <span class="search-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </span>
+        <input
+          id="search-input"
+          type="text"
+          placeholder="Tìm kiếm tin tức theo ngữ nghĩa hoặc chủ đề (VD: 'trí tuệ nhân tạo', 'bóng đá', 'chứng khoán')..."
+          autocomplete="off"
+        />
+        <button id="clear-search-btn" class="btn-ghost hidden" type="button" data-i18n="clearBtn">Xóa</button>
+        <button id="search-btn" class="btn-primary" type="button" data-i18n="searchBtn">Tìm theo ngữ nghĩa</button>
+      </div>
+      <div class="sample-queries">
+        <span class="sample-label" data-i18n="scopeLabel">Phạm vi tìm:</span>
+        <select id="search-scope" class="input-select input-select-xs">
+          <option value="hybrid" selected data-i18n="scopeHybrid">Toàn vẹn (Dataset + Live Web)</option>
+          <option value="live" data-i18n="scopeLive">Chỉ tìm Live Web (Tin mới thực tế)</option>
+          <option value="catalog" data-i18n="scopeCatalog">Chỉ trong Dataset</option>
+        </select>
+        <span class="sample-label" data-i18n="tryLabel">Thử nhanh:</span>
+        <button class="chip-query" data-query="trí tuệ nhân tạo và chip bán dẫn" data-i18n="chip1">AI &amp; chip bán dẫn</button>
+        <button class="chip-query" data-query="lãi suất ngân hàng và thị trường chứng khoán" data-i18n="chip2">Lãi suất &amp; chứng khoán</button>
+        <button class="chip-query" data-query="năng lượng mặt trời và biến đổi khí hậu" data-i18n="chip3">Năng lượng mặt trời</button>
+        <button class="chip-query" data-query="bóng đá và chiến thuật thể thao" data-i18n="chip4">Bóng đá &amp; thể thao</button>
+      </div>
+    </section>
+
+    <!-- Main Two-Column Workspace -->
+    <section class="workspace-grid">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <!-- Mode Switcher -->
+        <div class="panel">
+          <div class="segmented-tabs" role="tablist">
+            <button class="tab-btn active" data-mode="warm" role="tab" data-i18n="tabWarm">User có sẵn</button>
+            <button class="tab-btn" data-mode="cold" role="tab" data-i18n="tabCold">User mới</button>
+            <button class="tab-btn" data-mode="new_item" role="tab" data-i18n="tabNewItem">+ Bài mới</button>
+          </div>
+
+          <!-- Warm User Panel -->
+          <div id="panel-warm" class="tab-panel active">
+            <label class="field-label" for="user-select" data-i18n="selectUserLabel">Chọn hồ sơ người dùng</label>
+            <select id="user-select" class="input-select"></select>
+            <div id="user-tags" class="mini-tags"></div>
+
+            <div class="history-header">
+              <span class="field-label" data-i18n="historyLabel">Lịch sử đã đọc gần đây</span>
+              <span id="history-count" class="muted-count">0 bài</span>
+            </div>
+            <div id="history-list" class="history-list"></div>
+          </div>
+
+          <!-- Cold Start Simulator Panel -->
+          <div id="panel-cold" class="tab-panel">
+            <p class="panel-desc" data-i18n="coldDesc">
+              Giả lập <strong>người dùng mới hoàn toàn (Cold Start)</strong> chưa có lịch sử đọc. Chọn chủ đề quan tâm hoặc nhập mô tả sở thích để tạo gợi ý ngay.
+            </p>
+            <label class="field-label" data-i18n="coldTopicsLabel">Chủ đề quan tâm ban đầu</label>
+            <div id="cold-categories" class="topic-chips"></div>
+
+            <label class="field-label" for="cold-query" data-i18n="coldPromptLabel">Mô tả sở thích (không bắt buộc)</label>
+            <textarea
+              id="cold-query"
+              class="input-textarea"
+              rows="2"
+              placeholder="VD: chip bán dẫn, điện toán lượng tử, năng lượng sạch..."
+            ></textarea>
+
+            <button id="cold-submit-btn" class="btn-primary btn-full" type="button" data-i18n="coldBtn">
+              Tạo danh sách gợi ý Cold-Start
+            </button>
+          </div>
+
+          <!-- Item Cold-Start Panel -->
+          <div id="panel-new_item" class="tab-panel">
+            <p class="panel-desc" data-i18n="newItemDesc">
+              Thử nghiệm <strong>Item Cold Start</strong>: thêm một bài báo hoàn toàn mới chưa từng có lượt click và đưa vào hệ thống tìm kiếm ngay lập tức.
+            </p>
+            <label class="field-label" for="new-item-title" data-i18n="newTitleLabel">Tiêu đề bài báo</label>
+            <input id="new-item-title" class="input-text" type="text" placeholder="VD: Công nghệ pin thể rắn mới giúp xe điện chạy gấp đôi quãng đường" />
+
+            <label class="field-label" for="new-item-category" data-i18n="newCategoryLabel">Chuyên mục</label>
+            <select id="new-item-category" class="input-select"></select>
+
+            <label class="field-label" for="new-item-abstract" data-i18n="newAbstractLabel">Tóm tắt nội dung</label>
+            <textarea
+              id="new-item-abstract"
+              class="input-textarea"
+              rows="3"
+              placeholder="Nhập tóm tắt ngắn gọn bằng tiếng Việt cho bài báo mới..."
+            ></textarea>
+
+            <button id="add-item-btn" class="btn-primary btn-full" type="button" data-i18n="addItemBtn">
+              Thêm &amp; Index bài báo mới
+            </button>
+            <div id="add-item-feedback" class="feedback-banner hidden"></div>
+          </div>
+        </div>
+
+        <!-- Model & Ranking Controls -->
+        <div class="panel">
+          <div class="panel-title-row">
+            <h2 class="panel-title" data-i18n="controlsTitle">Điều chỉnh Mô hình &amp; Xếp hạng</h2>
+          </div>
+
+          <label class="field-label" data-i18n="archLabel">Mô hình gợi ý</label>
+          <div class="model-toggle">
+            <button class="model-btn active" data-model="transformer" type="button">
+              <span class="model-name">Transformer</span>
+              <span class="model-sub" data-i18n="modelMainSub">Mô hình chính (Embeddings)</span>
+            </button>
+            <button class="model-btn" data-model="baseline" type="button">
+              <span class="model-name">TF-IDF</span>
+              <span class="model-sub" data-i18n="modelBaseSub">Baseline (Từ khóa)</span>
+            </button>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label class="field-label" for="mmr-slider" data-i18n="mmrLabel">Cân bằng Liên quan / Đa dạng (MMR &lambda;)</label>
+              <span id="mmr-value" class="value-badge">0.70</span>
+            </div>
+            <input id="mmr-slider" type="range" min="0.30" max="1.00" step="0.05" value="0.70" />
+            <div class="slider-hints">
+              <span data-i18n="mmrLow">0.30 Đa dạng cao</span>
+              <span data-i18n="mmrHigh">1.00 Thuần độ khớp</span>
+            </div>
+          </div>
+
+          <div class="topk-row">
+            <label class="field-label" for="topk-select" data-i18n="topKLabel">Số bài hiển thị (Top-K)</label>
+            <select id="topk-select" class="input-select input-select-sm">
+              <option value="6">6</option>
+              <option value="9" selected>9</option>
+              <option value="12">12</option>
+            </select>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Recommendation / Search Feed -->
+      <section class="feed-area">
+        <div class="feed-header">
+          <div>
+            <h2 id="feed-title" class="feed-title" data-i18n="defaultFeedTitle">Gợi ý bài viết cá nhân hóa</h2>
+            <p id="feed-subtitle" class="feed-subtitle" data-i18n="defaultFeedSub">Xếp hạng theo hồ sơ Transformer có trọng số thời gian + MMR</p>
+          </div>
+          <div class="feed-telemetry">
+            <div class="telemetry-box">
+              <span class="telemetry-label" data-i18n="diversityLabel">Độ đa dạng (ILD)</span>
+              <span id="telemetry-diversity" class="telemetry-value">0.000</span>
+            </div>
+            <div class="telemetry-box">
+              <span class="telemetry-label" data-i18n="latencyLabel">Thời gian phản hồi</span>
+              <span id="telemetry-latency" class="telemetry-value">0 ms</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="feed-grid" class="card-grid"></div>
+      </section>
+    </section>
+
+    <!-- Evaluation Metrics Snapshot -->
+    <section id="benchmark-section" class="benchmark-panel">
+      <div class="benchmark-header">
+        <div>
+          <h2 class="panel-title-lg" data-i18n="benchTitle">Kết quả đánh giá Offline (Baseline vs. Transformer + MMR)</h2>
+          <p class="panel-desc" data-i18n="benchDesc">Các chỉ số đo trên tập Test của MIND-small gồm Precision@10, NDCG@10, Coverage@10 và Diversity@10.</p>
+        </div>
+        <span id="benchmark-status-pill" class="pill pill-neutral">Đang kiểm tra kết quả...</span>
+      </div>
+      <div id="benchmark-content" class="benchmark-content"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>SemanticNewsRec &mdash; Hệ gợi ý tin tức dựa trên nội dung với Sentence Embeddings</span>
+      <span>Xây dựng bằng PyTorch, Hugging Face Transformers, Scikit-Learn &amp; FastAPI</span>
+    </div>
+  </footer>
+
+  <!-- Article Reader Modal -->
+  <div id="article-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <div class="modal-topbar">
+        <div class="modal-badges">
+          <span id="modal-category" class="cat-badge">news</span>
+          <span id="modal-subcat" class="subcat-label"></span>
+          <span id="modal-id" class="muted-count"></span>
+        </div>
+        <button id="modal-close-btn" class="modal-close-btn" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <h2 id="modal-title" class="modal-title"></h2>
+      <div id="modal-reason" class="reason-pill hidden"></div>
+
+      <div id="modal-body" class="modal-body"></div>
+
+      <div class="modal-actions">
+        <a id="modal-external-link" class="btn-primary hidden" href="#" target="_blank" rel="noopener noreferrer" data-i18n="openOriginalBtn">Mở bài gốc trên Web ↗</a>
+        <button id="modal-mark-read-btn" class="btn-outline-primary hidden" type="button" data-i18n="markReadBtn">+ Đánh dấu đã đọc &amp; Cập nhật gợi ý</button>
+      </div>
+      <div id="modal-action-feedback" class="feedback-banner hidden"></div>
+
+      <div class="modal-related-section">
+        <h3 class="modal-related-title" data-i18n="relatedArticlesTitle">Bài viết liên quan tương tự (Semantic Neighbors)</h3>
+        <div id="modal-related-grid" class="modal-related-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

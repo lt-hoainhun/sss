@@ -1,0 +1,40 @@
+project:
+  name: "SemanticNewsRec"
+  seed: 42
+
+data:
+  dataset: "vietnamese-news"
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  train_url: "https://mind201910small.blob.core.windows.net/release/MINDsmall_train.zip"
+  dev_url: "https://mind201910small.blob.core.windows.net/release/MINDsmall_dev.zip"
+  max_catalog_items: 15000
+  min_user_history: 3
+  val_ratio: 0.5
+  max_eval_users: 600
+  cold_start_eval_users: 200
+
+model:
+  hf_model_name: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+  max_length: 128
+  batch_size: 128
+  recency_decay: 0.85
+  mmr_lambda: 0.70
+  candidate_pool_size: 100
+  tfidf_max_features: 20000
+  tfidf_ngram_range: [1, 2]
+
+cold_start:
+  popularity_weight: 0.15
+  mmr_lambda: 0.65
+
+evaluation:
+  k_values: [5, 10, 20]
+  primary_k: 10
+  eval_mode: "catalog"
+  reports_dir: "reports"
+  figures_dir: "reports/figures"
+
+api:
+  host: "127.0.0.1"
+  port: 8000
